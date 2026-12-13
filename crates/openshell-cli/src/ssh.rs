@@ -1023,6 +1023,11 @@ enum UploadSource {
 
 fn write_upload_archive<W: Write>(writer: W, source: UploadSource) -> Result<()> {
     let mut archive = tar::Builder::new(writer);
+    // Some filesystems (notably WSL DrvFs mounts) report st_blocks=0 for
+    // ordinary files. tar-rs then classifies them as fully sparse and writes
+    // holes instead of content, so the sandbox receives an all-NUL file at the
+    // right size. Always copy real bytes: correctness outweighs sparse speed.
+    archive.sparse(false);
     match source {
         UploadSource::SinglePath {
             local_path,
@@ -3904,6 +3909,33 @@ mod tests {
             builder.finish().expect("finish tar archive");
         }
         buf
+    }
+
+    #[test]
+    fn upload_archive_copies_regular_file_bytes_verbatim() {
+        use std::io::Read;
+        let dir = tempfile::tempdir().expect("temp dir");
+        let src = dir.path().join("payload.bin");
+        let payload = b"hello sparse world\n".repeat(64);
+        std::fs::write(&src, &payload).expect("write payload");
+
+        let mut archive_bytes = Vec::new();
+        super::write_upload_archive(
+            &mut archive_bytes,
+            super::UploadSource::SinglePath {
+                local_path: src,
+                tar_name: "payload.bin".into(),
+            },
+        )
+        .expect("build archive");
+
+        let mut archive = tar::Archive::new(std::io::Cursor::new(archive_bytes));
+        let mut entries = archive.entries().expect("entries");
+        let mut entry = entries.next().expect("one entry").expect("valid entry");
+        assert_eq!(entry.header().size().expect("size"), payload.len() as u64);
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).expect("read entry");
+        assert_eq!(bytes, payload);
     }
 
     fn unpack_into(archive_bytes: &[u8], staging: &Path) {
