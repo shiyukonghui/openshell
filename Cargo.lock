@@ -4654,6 +4654,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "openshell-driver-gvx"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "openshell-core",
+ "serde",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tracing",
+]
+
+[[package]]
 name = "openshell-driver-kubernetes"
 version = "0.0.0"
 dependencies = [
@@ -4835,6 +4850,7 @@ dependencies = [
  "nix 0.29.0",
  "openshell-core",
  "openshell-crypto",
+ "openshell-driver-gvx",
  "openshell-driver-kubernetes",
  "openshell-driver-launch",
  "openshell-driver-mxc",

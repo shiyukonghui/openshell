@@ -29,6 +29,7 @@ mod vm;
 
 #[cfg(any(
     all(target_os = "windows", feature = "compute-driver-mxc"),
+    feature = "compute-driver-gvx",
     all(
         not(target_os = "windows"),
         any(feature = "driver-launcher", feature = "compute-driver-kubernetes")
@@ -38,7 +39,8 @@ use openshell_core::telemetry::TelemetryComputeDriver;
 #[cfg(any(
     target_os = "windows",
     feature = "driver-launcher",
-    feature = "compute-driver-kubernetes"
+    feature = "compute-driver-kubernetes",
+    feature = "compute-driver-gvx"
 ))]
 use openshell_server::ComputeDriverRegistration;
 use openshell_server::ComputeDriverRegistry;
@@ -62,6 +64,8 @@ pub fn install_default_compute_drivers() -> ComputeDriverRegistry {
     install_in_tree_compute_drivers(&mut registry);
     #[cfg(all(target_os = "windows", feature = "compute-driver-mxc"))]
     install_mxc_compute_driver(&mut registry);
+    #[cfg(feature = "compute-driver-gvx")]
+    install_gvx_compute_driver(&mut registry);
     #[cfg(target_os = "windows")]
     install_unsupported_windows_compute_drivers(&mut registry);
     registry
@@ -134,6 +138,50 @@ impl openshell_server::ComputeDriverFactory for UnsupportedWindowsFactory {
 #[cfg(target_os = "windows")]
 fn unsupported_windows_compute_driver(name: &str) -> openshell_core::Error {
     openshell_core::Error::config(format!("compute driver '{name}' is unsupported on Windows"))
+}
+
+/// Register the gvx driver on every platform. Windows must not treat gvx as
+/// unsupported: gvx runs natively there without WSL2 or Docker Desktop.
+#[cfg(feature = "compute-driver-gvx")]
+fn install_gvx_compute_driver(registry: &mut ComputeDriverRegistry) {
+    let registration = ComputeDriverRegistration::new("gvx", 150, None, GvxFactory)
+        .expect("first-party driver name is valid")
+        .with_telemetry_category(TelemetryComputeDriver::anonymous_category("gvx"));
+    registry
+        .install(registration)
+        .expect("first-party driver names are unique");
+}
+
+#[cfg(feature = "compute-driver-gvx")]
+#[derive(Clone, Copy)]
+struct GvxFactory;
+
+#[cfg(feature = "compute-driver-gvx")]
+#[async_trait::async_trait]
+impl openshell_server::ComputeDriverFactory for GvxFactory {
+    fn supports_config_preflight(&self) -> bool {
+        true
+    }
+
+    fn validate_config(
+        &self,
+        context: openshell_server::ComputeDriverConfigContext<'_>,
+    ) -> openshell_core::Result<()> {
+        let _: openshell_driver_gvx::GvxComputeConfig = context.driver_config()?;
+        Ok(())
+    }
+
+    async fn build(
+        &self,
+        context: openshell_server::ComputeDriverBuildContext<'_>,
+    ) -> openshell_core::Result<openshell_server::ComputeDriverInstance> {
+        let config: openshell_driver_gvx::GvxComputeConfig = context.driver_config()?;
+        let backend = openshell_driver_gvx::GvxComputeBackend::new(context.gateway_name(), config);
+        let driver = openshell_driver_gvx::ComputeDriverService::new(backend);
+        Ok(openshell_server::ComputeDriverInstance::InProcess(
+            std::sync::Arc::new(driver),
+        ))
+    }
 }
 
 #[cfg(all(target_os = "windows", feature = "compute-driver-mxc"))]

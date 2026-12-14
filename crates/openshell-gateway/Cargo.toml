@@ -22,6 +22,7 @@ openshell-otel = { path = "../openshell-otel", optional = true }
 async-trait = "0.1"
 miette = { workspace = true }
 tokio = { workspace = true }
+openshell-driver-gvx = { path = "../openshell-driver-gvx", optional = true }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 openshell-driver-kubernetes = { path = "../openshell-driver-kubernetes", optional = true }
@@ -46,8 +47,10 @@ in-tree-compute-drivers = [
     "driver-launcher",
     "compute-driver-kubernetes",
     "compute-driver-mxc",
+    "compute-driver-gvx",
 ]
 compute-driver-mxc = ["dep:openshell-driver-mxc"]
+compute-driver-gvx = ["dep:openshell-driver-gvx"]
 compute-driver-kubernetes = ["dep:openshell-driver-kubernetes", "dep:openshell-otel"]
 ## Launch the Docker, Podman and VM compute drivers as subprocesses with
 ## `serve` and `Configure`.
